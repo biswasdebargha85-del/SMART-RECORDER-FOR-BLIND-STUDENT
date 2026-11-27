@@ -1,0 +1,56 @@
+name: Build React Native APK
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+jobs:
+  build-android:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      # Expo SDK 54 / React Native 0.81 needs Node 20 or newer
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 9.12.0
+
+      # The project needs a flat node_modules layout. This file is hidden, so it
+      # is easy to miss when uploading; creating it here guarantees it exists.
+      - name: Use flat node_modules layout
+        run: echo "node-linker=hoisted" > .npmrc
+
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate Android folder (Expo Prebuild)
+        run: npx expo prebuild --platform android --clean
+
+      - name: Make gradlew executable
+        run: chmod +x android/gradlew
+
+      # Release build bundles the JavaScript into the APK, so it runs standalone.
+      # (A debug build expects a Metro dev server and shows a red error screen.)
+      - name: Build Android APK
+        run: |
+          cd android
+          ./gradlew assembleRelease --no-daemon
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: smart-message-audio-player-apk
+          path: android/app/build/outputs/apk/release/app-release.apk
